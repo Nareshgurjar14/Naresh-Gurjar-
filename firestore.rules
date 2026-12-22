@@ -1,0 +1,716 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPERS ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail()
+        && request.auth.token.email.lower() == 'gurjarnarendra159@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserId(uid) {
+      return uid is string && uid.size() >= 3 && uid.size() <= 40 && uid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonthKey(m) {
+      return m is string && m.size() == 7 && m.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptTimestamp(data, key) {
+      return !(key in data) || (data[key] is timestamp);
+    }
+
+    // Branch membership helpers
+    function branchPath(branchId) {
+      return /databases/$(database)/documents/branches/$(branchId);
+    }
+
+    function branchExists(branchId) {
+      return exists(branchPath(branchId));
+    }
+
+    function isBranchManager(branchId) {
+      return isSignedIn()
+        && branchExists(branchId)
+        && get(branchPath(branchId)).data.managerUid == request.auth.uid;
+    }
+
+    function userMappingPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isBranchMember(branchId) {
+      return isSignedIn()
+        && exists(userMappingPath(request.auth.uid))
+        && get(userMappingPath(request.auth.uid)).data.branchId == branchId
+        && get(userMappingPath(request.auth.uid)).data.status == 'active';
+    }
+
+    function userAccountId() {
+      return get(userMappingPath(request.auth.uid)).data.accountId;
+    }
+
+    function userRole() {
+      return get(userMappingPath(request.auth.uid)).data.role;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserMapping(data) {
+      return data.keys().hasAll(['uid', 'role', 'name', 'userId', 'status'])
+        && data.keys().hasOnly(['uid', 'role', 'name', 'userId', 'email', 'branchId', 'accountId', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.role in ['manager', 'consumer', 'seller']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidUserId(data.userId)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'accountId', 128)
+        && data.status in ['active', 'inactive']
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidUserIdDirectory(data) {
+      return data.keys().hasAll(['userId', 'role', 'name', 'ownerManagerUid', 'status'])
+        && data.keys().hasOnly(['userId', 'role', 'name', 'branchId', 'accountId', 'authUid', 'linkedEmail', 'ownerManagerUid', 'status', 'updatedAt'])
+        && isValidUserId(data.userId)
+        && data.role in ['manager', 'consumer', 'seller']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'accountId', 128)
+        && isOptString(data, 'authUid', 128)
+        && isOptString(data, 'linkedEmail', 160)
+        && data.ownerManagerUid is string && data.ownerManagerUid.size() >= 1 && data.ownerManagerUid.size() <= 128
+        && data.status in ['active', 'inactive']
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidEmailInvite(data) {
+      return data.keys().hasAll(['email', 'role', 'branchId', 'accountId', 'userId', 'name', 'managerUid'])
+        && data.keys().hasOnly(['email', 'role', 'branchId', 'accountId', 'userId', 'name', 'managerUid', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role in ['consumer', 'seller']
+        && isValidId(data.branchId)
+        && isValidId(data.accountId)
+        && isValidUserId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.managerUid is string && data.managerUid.size() <= 128
+        && isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['branchName', 'address', 'managerName', 'managerMobile', 'managerUid', 'currentIrregularPrice'])
+        && data.keys().hasOnly(['branchName', 'address', 'managerName', 'managerMobile', 'managerUid', 'managerEmail', 'managerUserId', 'currentIrregularPrice', 'createdAt', 'updatedAt'])
+        && data.branchName is string && data.branchName.size() >= 2 && data.branchName.size() <= 120
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 300
+        && data.managerName is string && data.managerName.size() >= 2 && data.managerName.size() <= 120
+        && data.managerMobile is string && data.managerMobile.size() >= 6 && data.managerMobile.size() <= 20
+        && data.managerUid is string && data.managerUid.size() >= 1 && data.managerUid.size() <= 128
+        && isOptString(data, 'managerEmail', 160)
+        && isOptString(data, 'managerUserId', 40)
+        && data.currentIrregularPrice is number && data.currentIrregularPrice >= 0 && data.currentIrregularPrice <= 100000
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidMessAccount(data) {
+      return data.keys().hasAll(['branchId', 'accountType', 'userId', 'name', 'mobile', 'status', 'dietType', 'createdByUid'])
+        && data.keys().hasOnly(['branchId', 'accountType', 'userId', 'name', 'mobile', 'address', 'status', 'dietType', 'linkedEmail', 'authUid', 'hasAvatar', 'hasQr', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.branchId)
+        && data.accountType in ['consumer', 'seller', 'manager']
+        && isValidUserId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20
+        && isOptString(data, 'address', 300)
+        && data.status in ['active', 'inactive']
+        && data.dietType in ['regular', 'irregular', 'none']
+        && isOptString(data, 'linkedEmail', 160)
+        && isOptString(data, 'authUid', 128)
+        && isOptBool(data, 'hasAvatar')
+        && isOptBool(data, 'hasQr')
+        && data.createdByUid is string && data.createdByUid.size() <= 128
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidAccountMedia(data) {
+      return data.keys().hasAll(['branchId', 'accountId', 'kind', 'dataUrl', 'updatedByUid'])
+        && data.keys().hasOnly(['branchId', 'accountId', 'kind', 'dataUrl', 'updatedByUid', 'updatedAt'])
+        && isValidId(data.branchId)
+        && isValidId(data.accountId)
+        && data.kind in ['avatar', 'qr', 'slip']
+        && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 140000
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['txId', 'branchId', 'accountId', 'accountType', 'accountName', 'category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'entryByUid', 'entryByName', 'entryByRole'])
+        && data.keys().hasOnly(['txId', 'branchId', 'accountId', 'accountType', 'accountName', 'category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'refId', 'entryByUid', 'entryByName', 'entryByRole', 'createdAt', 'updatedAt'])
+        && isValidId(data.txId)
+        && isValidId(data.branchId)
+        && isValidId(data.accountId)
+        && data.accountType in ['consumer', 'seller', 'manager']
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
+        && data.category in ['diet_charge', 'regular_diet_charge', 'manual_received', 'manual_spent', 'goods_supplied', 'transfer_in', 'transfer_out']
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.signedAmount is number && data.signedAmount >= -10000000 && data.signedAmount <= 10000000
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && isOptString(data, 'paymentMethod', 60)
+        && isOptString(data, 'counterparty', 160)
+        && isOptString(data, 'refId', 128)
+        && data.entryByUid is string && data.entryByUid.size() <= 128
+        && data.entryByName is string && data.entryByName.size() >= 1 && data.entryByName.size() <= 120
+        && data.entryByRole in ['manager', 'consumer', 'seller']
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidDietEntry(data) {
+      return data.keys().hasAll(['branchId', 'accountId', 'accountName', 'date', 'monthKey', 'mealType', 'dietType', 'price', 'isOverride', 'txId', 'entryByUid', 'entryByName', 'entryByRole'])
+        && data.keys().hasOnly(['branchId', 'accountId', 'accountName', 'date', 'monthKey', 'mealType', 'dietType', 'price', 'isOverride', 'overrideReason', 'txId', 'entryByUid', 'entryByName', 'entryByRole', 'createdAt', 'updatedAt'])
+        && isValidId(data.branchId)
+        && isValidId(data.accountId)
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.mealType in ['breakfast', 'lunch', 'dinner']
+        && data.dietType in ['regular', 'irregular']
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.isOverride is bool
+        && isOptString(data, 'overrideReason', 200)
+        && isValidId(data.txId)
+        && data.entryByUid is string && data.entryByUid.size() <= 128
+        && data.entryByName is string && data.entryByName.size() >= 1 && data.entryByName.size() <= 120
+        && data.entryByRole in ['manager', 'consumer', 'seller']
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidDietPriceHistory(data) {
+      return data.keys().hasAll(['branchId', 'price', 'effectiveDate', 'updatedByUid', 'updatedByName'])
+        && data.keys().hasOnly(['branchId', 'price', 'effectiveDate', 'note', 'updatedByUid', 'updatedByName', 'createdAt'])
+        && isValidId(data.branchId)
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && isValidDateStr(data.effectiveDate)
+        && isOptString(data, 'note', 200)
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
+        && isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidTransfer(data) {
+      return data.keys().hasAll(['transferId', 'branchId', 'senderAccountId', 'senderName', 'senderType', 'receiverAccountId', 'receiverName', 'receiverType', 'amount', 'description', 'date', 'monthKey', 'status', 'initiatedByUid'])
+        && data.keys().hasOnly(['transferId', 'branchId', 'senderAccountId', 'senderName', 'senderType', 'receiverAccountId', 'receiverName', 'receiverType', 'amount', 'description', 'date', 'monthKey', 'status', 'hasSlip', 'slipMediaId', 'rejectionReason', 'initiatedByUid', 'reviewedByUid', 'reviewedByName', 'createdAt', 'updatedAt'])
+        && isValidId(data.transferId)
+        && isValidId(data.branchId)
+        && isValidId(data.senderAccountId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderType in ['consumer', 'seller', 'manager']
+        && isValidId(data.receiverAccountId)
+        && data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 120
+        && data.receiverType in ['consumer', 'seller', 'manager']
+        && data.senderAccountId != data.receiverAccountId
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptBool(data, 'hasSlip')
+        && isOptString(data, 'slipMediaId', 128)
+        && isOptString(data, 'rejectionReason', 240)
+        && data.initiatedByUid is string && data.initiatedByUid.size() <= 128
+        && isOptString(data, 'reviewedByUid', 128)
+        && isOptString(data, 'reviewedByName', 120)
+        && isOptTimestamp(data, 'createdAt')
+        && isOptTimestamp(data, 'updatedAt');
+    }
+
+    // ==================== /userIdDirectory/{userIdLower} ====================
+    // Single-document lookup allowed for User ID sign-in verification; listing restricted to owner manager.
+    match /userIdDirectory/{userIdLower} {
+      allow get: if isValidUserId(userIdLower);
+      allow list: if isVerifiedEmail() && resource.data.ownerManagerUid == request.auth.uid;
+
+      allow create: if isVerifiedEmail()
+        && isValidUserId(userIdLower)
+        && isValidUserIdDirectory(incoming())
+        && incoming().userId.lower() == userIdLower
+        && incoming().ownerManagerUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedEmail()
+        && isValidUserId(userIdLower)
+        && isValidUserIdDirectory(incoming())
+        && existing().ownerManagerUid == request.auth.uid
+        && incoming().ownerManagerUid == request.auth.uid
+        && incoming().userId.lower() == userIdLower
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isVerifiedEmail()
+        && isValidUserId(userIdLower)
+        && existing().ownerManagerUid == request.auth.uid;
+    }
+
+    // ==================== /users/{uid} ====================
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserMapping(incoming()) && (
+        (
+          request.auth.uid == uid
+          && isVerifiedEmail()
+          && incoming().uid == uid
+          && incoming().role == 'manager'
+          && incoming().createdAt == request.time
+        )
+        ||
+        (
+          request.auth.uid == uid
+          && isVerifiedEmail()
+          && incoming().uid == uid
+          && exists(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower()))
+          && get(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower())).data.role == incoming().role
+          && get(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower())).data.branchId == incoming().branchId
+          && get(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower())).data.accountId == incoming().accountId
+          && incoming().createdAt == request.time
+        )
+        ||
+        (
+          isVerifiedEmail()
+          && incoming().role in ['consumer', 'seller']
+          && incoming().branchId is string
+          && isBranchManager(incoming().branchId)
+          && incoming().createdAt == request.time
+        )
+        ||
+        (
+          request.auth.uid == uid
+          && incoming().uid == uid
+          && incoming().role in ['consumer', 'seller']
+          && incoming().status == 'active'
+          && incoming().branchId is string
+          && incoming().accountId is string
+          && exists(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower()))
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.role == incoming().role
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.branchId == incoming().branchId
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.accountId == incoming().accountId
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.status == 'active'
+          && incoming().createdAt == request.time
+        )
+      );
+
+      allow update: if isSignedIn() && isValidId(uid) && isValidUserMapping(incoming()) && (
+        // User updating their own name, branch pointer, or custom User ID (cannot escalate role!)
+        (
+          request.auth.uid == uid
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'userId', 'branchId', 'updatedAt'])
+          && incoming().updatedAt == request.time
+        )
+        ||
+        // Branch Manager updating status/name/userId of a consumer/seller in their branch
+        (
+          isVerifiedEmail()
+          && existing().branchId is string
+          && isBranchManager(existing().branchId)
+          && existing().role in ['consumer', 'seller']
+          && incoming().role == existing().role
+          && incoming().branchId == existing().branchId
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'userId', 'status', 'updatedAt'])
+          && incoming().updatedAt == request.time
+        )
+      );
+
+      allow delete: if isBootstrappedAdmin();
+    }
+
+    // ==================== /emailInvites/{emailLower} ====================
+    match /emailInvites/{emailLower} {
+      allow get: if isVerifiedEmail() && (
+        request.auth.token.email.lower() == emailLower
+        || (resource != null && isBranchManager(resource.data.branchId))
+        || isBootstrappedAdmin()
+      );
+      allow list: if isVerifiedEmail() && resource.data.managerUid == request.auth.uid;
+
+      allow create: if isVerifiedEmail()
+        && isValidEmailInvite(incoming())
+        && incoming().email.lower() == emailLower
+        && incoming().managerUid == request.auth.uid
+        && isBranchManager(incoming().branchId)
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedEmail()
+        && isValidEmailInvite(incoming())
+        && incoming().email.lower() == emailLower
+        && incoming().managerUid == request.auth.uid
+        && existing().managerUid == request.auth.uid
+        && isBranchManager(existing().branchId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name', 'userId', 'accountId']);
+
+      allow delete: if isVerifiedEmail()
+        && existing().managerUid == request.auth.uid;
+    }
+
+    // ==================== /branches/{branchId} ====================
+    match /branches/{branchId} {
+      allow get: if isSignedIn() && isValidId(branchId) && (
+        existing().managerUid == request.auth.uid
+        || isBranchMember(branchId)
+        || isBootstrappedAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.managerUid == request.auth.uid
+        || isBootstrappedAdmin()
+      );
+
+      allow create: if isVerifiedEmail()
+        && isValidId(branchId)
+        && isValidBranch(incoming())
+        && incoming().managerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedEmail()
+        && isValidId(branchId)
+        && isValidBranch(incoming())
+        && existing().managerUid == request.auth.uid
+        && incoming().managerUid == existing().managerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['branchName', 'address', 'managerName', 'managerMobile', 'managerEmail', 'managerUserId', 'currentIrregularPrice', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isVerifiedEmail()
+        && isValidId(branchId)
+        && existing().managerUid == request.auth.uid;
+
+      // ---------- /branches/{branchId}/accounts/{accountId} ----------
+      match /accounts/{accountId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(accountId) && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        );
+        allow list: if isSignedIn() && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        ) && resource.data.branchId == branchId;
+
+        allow create: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(accountId)
+          && isValidMessAccount(incoming())
+          && incoming().branchId == branchId
+          && incoming().createdByUid == request.auth.uid
+          && isBranchManager(branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(accountId)
+          && isValidMessAccount(incoming())
+          && incoming().branchId == branchId
+          && existing().branchId == branchId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().accountType == existing().accountType
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isBranchManager(branchId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'name', 'mobile', 'address', 'status', 'dietType', 'linkedEmail', 'authUid', 'hasAvatar', 'hasQr', 'updatedAt'])
+            )
+            ||
+            (
+              isBranchMember(branchId)
+              && userAccountId() == accountId
+              && incoming().diff(existing()).affectedKeys().hasOnly(['hasAvatar', 'hasQr', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(accountId)
+          && isBranchManager(branchId);
+      }
+
+      // ---------- /branches/{branchId}/media/{mediaId} ----------
+      // Supports profile avatars ('avatar'), QR codes ('qr'), and transfer payment slips ('slip')
+      match /media/{mediaId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(mediaId) && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        );
+        allow list: if isSignedIn() && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        ) && resource.data.branchId == branchId;
+
+        allow create, update: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(mediaId)
+          && isValidAccountMedia(incoming())
+          && incoming().branchId == branchId
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (
+            isBranchManager(branchId)
+            || (isBranchMember(branchId) && incoming().kind == 'slip')
+            || (isBranchMember(branchId) && userAccountId() == incoming().accountId)
+          );
+
+        allow delete: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(mediaId)
+          && isBranchManager(branchId);
+      }
+
+      // ---------- /branches/{branchId}/transactions/{txId} ----------
+      match /transactions/{txId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(txId) && (
+          isBranchManager(branchId)
+          || (
+            isBranchMember(branchId) && (
+              existing().accountId == userAccountId()
+              || (userRole() == 'consumer' && existing().accountType == 'seller')
+            )
+          )
+        );
+        allow list: if isSignedIn() && resource.data.branchId == branchId && (
+          isBranchManager(branchId)
+          || (
+            isBranchMember(branchId) && (
+              resource.data.accountId == userAccountId()
+              || (userRole() == 'consumer' && resource.data.accountType == 'seller')
+            )
+          )
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(txId)
+          && isValidTransaction(incoming())
+          && incoming().branchId == branchId
+          && incoming().txId == txId
+          && incoming().entryByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isBranchManager(branchId)
+            || (
+              // Consumer: irregular diet charge or manual entry in OWN account
+              isBranchMember(branchId)
+              && userRole() == 'consumer'
+              && incoming().accountId == userAccountId()
+              && incoming().category in ['diet_charge', 'manual_received', 'manual_spent']
+            )
+            || (
+              // Consumer: manual entry in a Food Seller account
+              isBranchMember(branchId)
+              && userRole() == 'consumer'
+              && incoming().accountType == 'seller'
+              && incoming().category in ['goods_supplied', 'manual_received']
+            )
+            || (
+              // Seller: manual entry in OWN account
+              isBranchMember(branchId)
+              && userRole() == 'seller'
+              && incoming().accountId == userAccountId()
+              && incoming().accountType == 'seller'
+              && incoming().category in ['goods_supplied', 'manual_received']
+            )
+          );
+
+        allow update: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(txId)
+          && isValidTransaction(incoming())
+          && isBranchManager(branchId)
+          && incoming().branchId == branchId
+          && incoming().txId == existing().txId
+          && incoming().entryByUid == existing().entryByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(txId)
+          && isBranchManager(branchId);
+      }
+
+      // ---------- /branches/{branchId}/dietEntries/{dietId} ----------
+      // Manual Diet Entry is strictly for Irregular Food Consumers (removed from Regular accounts).
+      match /dietEntries/{dietId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(dietId) && (
+          isBranchManager(branchId)
+          || (isBranchMember(branchId) && existing().accountId == userAccountId())
+        );
+        allow list: if isSignedIn() && resource.data.branchId == branchId && (
+          isBranchManager(branchId)
+          || (isBranchMember(branchId) && resource.data.accountId == userAccountId())
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(dietId)
+          && isValidDietEntry(incoming())
+          && incoming().branchId == branchId
+          && incoming().dietType == 'irregular'
+          && incoming().entryByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isBranchManager(branchId)
+            || (
+              isBranchMember(branchId)
+              && userRole() == 'consumer'
+              && incoming().accountId == userAccountId()
+              && incoming().isOverride == false
+            )
+          );
+
+        allow update: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(dietId)
+          && isValidDietEntry(incoming())
+          && isBranchManager(branchId)
+          && incoming().branchId == branchId
+          && incoming().accountId == existing().accountId
+          && incoming().txId == existing().txId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'monthKey', 'mealType', 'dietType', 'price', 'overrideReason', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(dietId)
+          && isBranchManager(branchId);
+      }
+
+      // ---------- /branches/{branchId}/dietPrices/{priceId} ----------
+      match /dietPrices/{priceId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(priceId) && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        );
+        allow list: if isSignedIn() && resource.data.branchId == branchId && (
+          isBranchManager(branchId)
+          || isBranchMember(branchId)
+        );
+
+        allow create: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(priceId)
+          && isValidDietPriceHistory(incoming())
+          && incoming().branchId == branchId
+          && incoming().updatedByUid == request.auth.uid
+          && isBranchManager(branchId)
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(priceId)
+          && isBranchManager(branchId);
+      }
+
+      // ---------- /branches/{branchId}/transfers/{transferId} ----------
+      match /transfers/{transferId} {
+        allow get: if isSignedIn() && isValidId(branchId) && isValidId(transferId) && (
+          isBranchManager(branchId)
+          || (isBranchMember(branchId) && (
+            existing().senderAccountId == userAccountId()
+            || existing().receiverAccountId == userAccountId()
+          ))
+        );
+        allow list: if isSignedIn() && resource.data.branchId == branchId && (
+          isBranchManager(branchId)
+          || (isBranchMember(branchId) && (
+            resource.data.senderAccountId == userAccountId()
+            || resource.data.receiverAccountId == userAccountId()
+          ))
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(branchId)
+          && isValidId(transferId)
+          && isValidTransfer(incoming())
+          && incoming().branchId == branchId
+          && incoming().transferId == transferId
+          && incoming().status == 'pending'
+          && incoming().initiatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isBranchManager(branchId)
+            || (isBranchMember(branchId) && incoming().senderAccountId == userAccountId())
+          );
+
+        allow update: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(transferId)
+          && isValidTransfer(incoming())
+          && isBranchManager(branchId)
+          && existing().status == 'pending'
+          && incoming().status in ['approved', 'rejected']
+          && incoming().branchId == branchId
+          && incoming().transferId == existing().transferId
+          && incoming().senderAccountId == existing().senderAccountId
+          && incoming().receiverAccountId == existing().receiverAccountId
+          && incoming().amount == existing().amount
+          && incoming().initiatedByUid == existing().initiatedByUid
+          && incoming().reviewedByUid == request.auth.uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'reviewedByUid', 'reviewedByName', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isVerifiedEmail()
+          && isValidId(branchId)
+          && isValidId(transferId)
+          && isBranchManager(branchId)
+          && existing().status == 'pending';
+      }
+    }
+  }
+}

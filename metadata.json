@@ -1,0 +1,6 @@
+{
+  "name": "MESS MANAGER",
+  "description": "Cloud-synchronized Mess Management system with role-based access, automatic accounting ledgers, diet pricing, branch management, and payment approval workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

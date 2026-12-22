@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --canvas-bg: linear-gradient(155deg, #f3f9ff 0%, #e0f1ff 42%, #cbe5ff 100%);
+    --orb-a: rgba(96, 178, 255, 0.28);
+    --orb-b: rgba(162, 224, 255, 0.34);
+    --glass-surface: rgba(255, 255, 255, 0.72);
+    --glass-surface-strong: rgba(255, 255, 255, 0.86);
+    --glass-surface-subtle: rgba(255, 255, 255, 0.48);
+    --glass-border: rgba(255, 255, 255, 0.9);
+    --glass-hairline: rgba(15, 55, 98, 0.08);
+    --glass-shadow: 0 12px 32px -14px rgba(18, 72, 128, 0.16), 0 2px 6px rgba(18, 72, 128, 0.04);
+    --glass-shadow-hover: 0 16px 36px -14px rgba(18, 72, 128, 0.22), 0 4px 10px rgba(18, 72, 128, 0.06);
+    --input-bg: rgba(255, 255, 255, 0.78);
+    --input-border: rgba(15, 55, 98, 0.14);
+    --text-primary: #0f2438;
+    --text-secondary: #3b5670;
+    --text-muted: #5d7791;
+    --receive-color: #147d53;
+    --pay-color: #b4232c;
+    --pending-color: #9a5a05;
+  }
+
+  .dark {
+    --canvas-bg: linear-gradient(155deg, #06121f 0%, #0b1e33 48%, #0f2842 100%);
+    --orb-a: rgba(45, 140, 240, 0.16);
+    --orb-b: rgba(34, 197, 238, 0.12);
+    --glass-surface: rgba(16, 36, 58, 0.72);
+    --glass-surface-strong: rgba(21, 46, 73, 0.86);
+    --glass-surface-subtle: rgba(14, 31, 50, 0.54);
+    --glass-border: rgba(148, 202, 255, 0.18);
+    --glass-hairline: rgba(148, 202, 255, 0.1);
+    --glass-shadow: 0 14px 36px -14px rgba(2, 10, 20, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --glass-shadow-hover: 0 18px 40px -14px rgba(2, 10, 20, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --input-bg: rgba(9, 24, 41, 0.74);
+    --input-border: rgba(148, 202, 255, 0.22);
+    --text-primary: #edf4fc;
+    --text-secondary: #b6cde3;
+    --text-muted: #84a2be;
+    --receive-color: #4ade80;
+    --pay-color: #f87171;
+    --pending-color: #fbbf24;
+  }
+
+  html,
+  body {
+    font-family: var(--font-body);
+    color: var(--text-primary);
+    background: var(--canvas-bg);
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.mess-canvas {
+  background: var(--canvas-bg);
+  position: relative;
+  min-height: 100dvh;
+}
+
+.mess-canvas::before,
+.mess-canvas::after {
+  content: '';
+  position: fixed;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(80px);
+  z-index: 0;
+}
+
+.mess-canvas::before {
+  width: 44vw;
+  height: 44vw;
+  max-width: 560px;
+  max-height: 560px;
+  top: -120px;
+  right: -100px;
+  background: var(--orb-a);
+}
+
+.mess-canvas::after {
+  width: 40vw;
+  height: 40vw;
+  max-width: 480px;
+  max-height: 480px;
+  bottom: -140px;
+  left: -120px;
+  background: var(--orb-b);
+}
+
+.glass-panel {
+  background: var(--glass-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-panel-strong {
+  background: var(--glass-surface-strong);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-panel-subtle {
+  background: var(--glass-surface-subtle);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-hairline);
+}
+
+.glass-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.glass-interactive:hover {
+  box-shadow: var(--glass-shadow-hover);
+  transform: translateY(-1px);
+}
+
+.glass-interactive:active {
+  transform: scale(0.99);
+}
+
+.glass-input {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text-primary);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.glass-input::placeholder {
+  color: var(--text-muted);
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: #2589f5;
+  box-shadow: 0 0 0 3px rgba(37, 137, 245, 0.2);
+}
+
+.btn-azure {
+  background: linear-gradient(95deg, #1d74f5 0%, #26b7ec 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -6px rgba(29, 116, 245, 0.45);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, filter 160ms ease;
+}
+
+.btn-azure:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 10px 24px -6px rgba(29, 116, 245, 0.56);
+}
+
+.btn-azure:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-azure:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.text-receive {
+  color: var(--receive-color);
+}
+
+.text-pay {
+  color: var(--pay-color);
+}
+
+.text-pending {
+  color: var(--pending-color);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 55, 98, 0.2);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 202, 255, 0.24);
+}

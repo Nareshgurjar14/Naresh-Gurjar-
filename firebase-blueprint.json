@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "UserMapping": {
+      "title": "UserMapping",
+      "description": "Maps a Firebase Auth UID to a user role, branch assignment, and linked account record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["manager", "consumer", "seller"] },
+        "name": { "type": "string", "maxLength": 120 },
+        "userId": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "name", "userId", "status"]
+    },
+    "UserIdDirectory": {
+      "title": "UserIdDirectory",
+      "description": "Maps a unique User ID (lowercase key) to an account without storing any password.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["manager", "consumer", "seller"] },
+        "name": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "linkedEmail": { "type": "string", "maxLength": 160 },
+        "ownerManagerUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "name", "ownerManagerUid", "status"]
+    },
+    "EmailInvite": {
+      "title": "EmailInvite",
+      "description": "Links a verified Gmail address to a Manager-created Consumer or Seller account.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["consumer", "seller"] },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "branchId", "accountId", "userId", "name", "managerUid"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "A mess branch owned and managed by a Food Manager.",
+      "type": "object",
+      "properties": {
+        "branchName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "managerMobile": { "type": "string", "maxLength": 20 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "managerEmail": { "type": "string", "maxLength": 160 },
+        "managerUserId": { "type": "string", "maxLength": 40 },
+        "currentIrregularPrice": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchName", "address", "managerName", "managerMobile", "managerUid", "currentIrregularPrice"]
+    },
+    "MessAccount": {
+      "title": "MessAccount",
+      "description": "An account belonging to a branch (Food Consumer, Food Seller, or Food Manager).",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountType": { "type": "string", "enum": ["consumer", "seller", "manager"] },
+        "userId": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "dietType": { "type": "string", "enum": ["regular", "irregular", "none"] },
+        "linkedEmail": { "type": "string", "maxLength": 160 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "hasAvatar": { "type": "boolean" },
+        "hasQr": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "accountType", "userId", "name", "mobile", "status", "dietType", "createdByUid"]
+    },
+    "AccountMedia": {
+      "title": "AccountMedia",
+      "description": "Compressed profile image or QR code image stored separately from list documents.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["avatar", "qr", "slip"] },
+        "dataUrl": { "type": "string", "maxLength": 140000 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "accountId", "kind", "dataUrl", "updatedByUid"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Authoritative financial ledger entry. Positive signedAmount = To Pay; negative signedAmount = To Receive.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountType": { "type": "string", "enum": ["consumer", "seller", "manager"] },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["diet_charge", "regular_diet_charge", "manual_received", "manual_spent", "goods_supplied", "transfer_in", "transfer_out"] },
+        "amount": { "type": "number" },
+        "signedAmount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "description": { "type": "string", "maxLength": 300 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "counterparty": { "type": "string", "maxLength": 160 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "entryByUid": { "type": "string", "maxLength": 128 },
+        "entryByName": { "type": "string", "maxLength": 120 },
+        "entryByRole": { "type": "string", "enum": ["manager", "consumer", "seller"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "branchId", "accountId", "accountType", "accountName", "category", "amount", "signedAmount", "date", "monthKey", "description", "entryByUid", "entryByName", "entryByRole"]
+    },
+    "DietEntry": {
+      "title": "DietEntry",
+      "description": "Individual meal record (breakfast, lunch, dinner) linked 1:1 to a ledger transaction.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "maxLength": 128 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "mealType": { "type": "string", "enum": ["breakfast", "lunch", "dinner"] },
+        "dietType": { "type": "string", "enum": ["regular", "irregular"] },
+        "price": { "type": "number" },
+        "isOverride": { "type": "boolean" },
+        "overrideReason": { "type": "string", "maxLength": 200 },
+        "txId": { "type": "string", "maxLength": 128 },
+        "entryByUid": { "type": "string", "maxLength": 128 },
+        "entryByName": { "type": "string", "maxLength": 120 },
+        "entryByRole": { "type": "string", "enum": ["manager", "consumer", "seller"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "accountId", "accountName", "date", "monthKey", "mealType", "dietType", "price", "isOverride", "txId", "entryByUid", "entryByName", "entryByRole"]
+    },
+    "DietPriceHistory": {
+      "title": "DietPriceHistory",
+      "description": "Historical record of configurable irregular diet prices with effective dates.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "maxLength": 128 },
+        "price": { "type": "number" },
+        "effectiveDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "note": { "type": "string", "maxLength": 200 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "price", "effectiveDate", "updatedByUid", "updatedByName"]
+    },
+    "TransferRequest": {
+      "title": "TransferRequest",
+      "description": "Account-to-account payment transfer pending Manager approval.",
+      "type": "object",
+      "properties": {
+        "transferId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "senderAccountId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderType": { "type": "string", "enum": ["consumer", "seller", "manager"] },
+        "receiverAccountId": { "type": "string", "maxLength": 128 },
+        "receiverName": { "type": "string", "maxLength": 120 },
+        "receiverType": { "type": "string", "enum": ["consumer", "seller", "manager"] },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "hasSlip": { "type": "boolean" },
+        "slipMediaId": { "type": "string", "maxLength": 128 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "initiatedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferId", "branchId", "senderAccountId", "senderName", "senderType", "receiverAccountId", "receiverName", "receiverType", "amount", "description", "date", "monthKey", "status", "initiatedByUid"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserMapping" },
+      "description": "Authenticated user role and branch link."
+    },
+    "/userIdDirectory/{userIdLower}": {
+      "schema": { "$ref": "#/entities/UserIdDirectory" },
+      "description": "Unique User ID directory for User ID login lookup (get only, no list)."
+    },
+    "/emailInvites/{emailLower}": {
+      "schema": { "$ref": "#/entities/EmailInvite" },
+      "description": "Verified Gmail invites created by branch Managers for Consumers and Sellers."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Mess branch metadata and active irregular diet price."
+    },
+    "/branches/{branchId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/MessAccount" },
+      "description": "Food Consumer, Food Seller, and Food Manager accounts for the branch."
+    },
+    "/branches/{branchId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/AccountMedia" },
+      "description": "Compressed profile photos and UPI QR codes."
+    },
+    "/branches/{branchId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Authoritative double-entry style accounting ledger entries."
+    },
+    "/branches/{branchId}/dietEntries/{dietId}": {
+      "schema": { "$ref": "#/entities/DietEntry" },
+      "description": "Individual meal records mapped 1:1 to ledger transactions."
+    },
+    "/branches/{branchId}/dietPrices/{priceId}": {
+      "schema": { "$ref": "#/entities/DietPriceHistory" },
+      "description": "Irregular diet price history with effective dates."
+    },
+    "/branches/{branchId}/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/TransferRequest" },
+      "description": "Account-to-account transfer requests and Manager approval statuses."
+    }
+  }
+}
