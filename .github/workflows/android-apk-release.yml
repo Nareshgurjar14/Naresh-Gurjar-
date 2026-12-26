@@ -114,6 +114,3 @@ jobs:
           files: release-apk/${{ steps.meta.outputs.apk_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - name: Install web dependencies
-       run: npm ci --no-audit --no-fund --legacy-peer-deps
-  

@@ -115,11 +115,9 @@ export function AccountProfileView({
   const [overrideModal, setOverrideModal] = useState<{ meal: MealType; message: string } | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
 
-  // Manual entry controls ("Entry From / To" removed per requirement)
+  // Manual entry controls ("Entry From / To" and "Money Received" removed per requirement)
   const [manualAmount, setManualAmount] = useState('');
-  const [manualType, setManualType] = useState<'manual_received' | 'manual_spent'>('manual_spent');
   const [sellerGoods, setSellerGoods] = useState('');
-  const [sellerReceived, setSellerReceived] = useState('');
   const [manualDesc, setManualDesc] = useState('');
   const [manualDate, setManualDate] = useState(getTodayISO());
   const [paymentMethod, setPaymentMethod] = useState('Cash');
@@ -243,12 +241,10 @@ export function AccountProfileView({
       await addManualTransaction({
         branchId: branch.id,
         account,
-        category: manualType,
+        category: 'manual_spent',
         amount,
         date: manualDate,
-        description:
-          manualDesc.trim() ||
-          (manualType === 'manual_received' ? 'Manual Money Received' : 'Manual Money Spent'),
+        description: manualDesc.trim() || 'Manual Money Spent',
         paymentMethod,
         entryByUid: userMapping.uid,
         entryByName: userMapping.name,
@@ -267,43 +263,25 @@ export function AccountProfileView({
   const handleSellerManual = async (e: FormEvent) => {
     e.preventDefault();
     const goods = Number(sellerGoods || 0);
-    const recv = Number(sellerReceived || 0);
-    if (goods <= 0 && recv <= 0) {
-      onToast('error', 'Enter Goods Supplied Amount and/or Money Received Amount.');
+    if (!Number.isFinite(goods) || goods <= 0) {
+      onToast('error', 'Please enter a valid Goods Supplied Amount greater than ₹0.');
       return;
     }
     setManualBusy(true);
     try {
-      if (goods > 0) {
-        await addManualTransaction({
-          branchId: branch.id,
-          account,
-          category: 'goods_supplied',
-          amount: goods,
-          date: manualDate,
-          description: manualDesc.trim() || 'Goods supplied to mess',
-          paymentMethod: 'Supplier Bill',
-          entryByUid: userMapping.uid,
-          entryByName: userMapping.name,
-          entryByRole: userMapping.role,
-        });
-      }
-      if (recv > 0) {
-        await addManualTransaction({
-          branchId: branch.id,
-          account,
-          category: 'manual_received',
-          amount: recv,
-          date: manualDate,
-          description: manualDesc.trim() || 'Payment received by seller',
-          paymentMethod,
-          entryByUid: userMapping.uid,
-          entryByName: userMapping.name,
-          entryByRole: userMapping.role,
-        });
-      }
+      await addManualTransaction({
+        branchId: branch.id,
+        account,
+        category: 'goods_supplied',
+        amount: goods,
+        date: manualDate,
+        description: manualDesc.trim() || 'Goods supplied to mess',
+        paymentMethod: 'Supplier Bill',
+        entryByUid: userMapping.uid,
+        entryByName: userMapping.name,
+        entryByRole: userMapping.role,
+      });
       setSellerGoods('');
-      setSellerReceived('');
       setManualDesc('');
       onToast('success', 'Seller ledger updated automatically.');
     } catch (err) {
@@ -768,28 +746,17 @@ export function AccountProfileView({
 
           {account.accountType === 'seller' ? (
             <form onSubmit={handleSellerManual} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Goods Supplied Amount (₹)</label>
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.01"
+                    required
                     value={sellerGoods}
                     onChange={(e) => setSellerGoods(e.target.value)}
                     placeholder="e.g. 500"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Money Received Amount (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={sellerReceived}
-                    onChange={(e) => setSellerReceived(e.target.value)}
-                    placeholder="e.g. 300"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono-num"
                   />
                 </div>
@@ -811,7 +778,7 @@ export function AccountProfileView({
                     type="text"
                     value={manualDesc}
                     onChange={(e) => setManualDesc(e.target.value)}
-                    placeholder="Vegetables, spices, ration, or payment note"
+                    placeholder="Vegetables, spices, or ration note"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
@@ -840,9 +807,9 @@ export function AccountProfileView({
             </form>
           ) : (
             <form onSubmit={handleConsumerOrManagerManual} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Amount (₹)</label>
+                  <label className="block text-xs font-semibold mb-1">Money Spent Amount (₹)</label>
                   <input
                     type="number"
                     min="0.01"
@@ -853,21 +820,6 @@ export function AccountProfileView({
                     placeholder="e.g. 200"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono-num"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Entry Type</label>
-                  <select
-                    value={manualType}
-                    onChange={(e) => setManualType(e.target.value as 'manual_received' | 'manual_spent')}
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm cursor-pointer"
-                  >
-                    <option value="manual_spent" className="text-slate-900">
-                      Money Spent (Payable)
-                    </option>
-                    <option value="manual_received" className="text-slate-900">
-                      Money Received (Receivable)
-                    </option>
-                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Date</label>
