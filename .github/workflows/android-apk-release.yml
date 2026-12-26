@@ -55,9 +55,13 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Install web dependencies
-        run: npm ci --no-audit --no-fund --legacy-peer-deps
-
+        - name: Install web dependencies
+        run: |
+          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+            npm ci --no-audit --no-fund --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
       - name: Build web app
         run: npm run build
 
